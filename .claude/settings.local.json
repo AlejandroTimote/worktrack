@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm create *)",
+      "Bash(npm install *)",
+      "Bash(npx tailwindcss *)",
+      "Bash(npx tsc *)",
+      "Bash(xargs grep *)",
+      "Bash(grep -v \"//\")",
+      "Bash(npx supabase *)",
+      "Bash(npm run *)"
+    ]
+  }
+}

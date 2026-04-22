@@ -1,0 +1,545 @@
+================================================================================
+  WORKTRACK — GUÍA DE INSTALACIÓN Y PRUEBAS
+  Control de asistencia empresarial con anti-fraude
+  Versión: 3.0 | Abril 2026 | Windows 10 + Supabase Cloud
+================================================================================
+
+NOTA IMPORTANTE SOBRE LA TERMINAL:
+  Usa siempre el "Símbolo del sistema" (CMD), NO PowerShell.
+  Abrir CMD: presiona Windows+R, escribe "cmd" y pulsa Enter.
+
+════════════════════════════════════════════════════════════════════════════════
+  FLUJO DE USUARIOS — CÓMO FUNCIONA EL SISTEMA
+════════════════════════════════════════════════════════════════════════════════
+
+  El sistema tiene 4 tipos de usuario. SOLO el super admin necesita
+  configuración manual (1 vez). Los demás se crean desde la propia app:
+
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  SUPER ADMIN (tú, dueño de la plataforma)                               │
+  │  → Se configura ejecutando el seed.sql en Supabase (1 sola vez)         │
+  │  → Accede a /superadmin                                                 │
+  │  → Puede: crear empresas, gestionar usuarios de toda la plataforma      │
+  │           y cambiar planes de suscripción                               │
+  └────────────────────────────┬────────────────────────────────────────────┘
+                               │  El super admin crea empresas desde
+                               │  /superadmin/companies → "+ Nueva empresa"
+                               ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  ADMIN DE EMPRESA                                                       │
+  │  → Se crea desde /register EN LA APP (o desde el super admin)           │
+  │  → Accede a /admin                                                      │
+  │  → Puede: invitar supervisores y empleados desde "Empleados"            │
+  └────────────────────────────┬────────────────────────────────────────────┘
+                               │  El admin invita desde
+                               │  /admin/employees → "+ Invitar empleado"
+                               ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  SUPERVISOR  /  EMPLEADO                                                │
+  │  → Reciben email de invitación → configuran su contraseña               │
+  │  → Acceden a /supervisor o /employee según su rol                       │
+  └─────────────────────────────────────────────────────────────────────────┘
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 1: INSTALACIÓN DE HERRAMIENTAS (una sola vez)
+════════════════════════════════════════════════════════════════════════════════
+
+  1.1 — NODE.JS (si no lo tienes)
+  ────────────────────────────────
+  Descarga el instalador desde https://nodejs.org → botón "LTS"
+  Instala con todas las opciones por defecto.
+
+  Verifica en CMD:
+    node --version    (debe mostrar v20.x.x o superior)
+    npm --version     (debe mostrar 10.x.x o superior)
+
+  1.2 — SUPABASE CLI (para desplegar Edge Functions)
+  ───────────────────────────────────────────────────
+  La forma más simple en Windows: descargar el binario directamente.
+
+  En CMD (no PowerShell):
+    curl -L -o supabase.tar.gz https://github.com/supabase/cli/releases/latest/download/supabase_windows_amd64.tar.gz
+    mkdir C:\supabase-cli
+    tar -xzf supabase.tar.gz -C C:\supabase-cli
+    setx PATH "%PATH%;C:\supabase-cli"
+
+  Cierra CMD y ábrelo de nuevo. Verifica:
+    supabase --version
+
+  Si el comando tar falla (Windows 10 antiguo), descarga manualmente:
+    1. Ve a https://github.com/supabase/cli/releases/latest
+    2. Descarga el archivo "supabase_windows_amd64.tar.gz"
+    3. Extráelo con WinRAR o 7-Zip → copia "supabase.exe" a C:\supabase-cli\
+    4. Ejecuta el setx del paso anterior
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 2: CONFIGURAR SUPABASE CLOUD
+════════════════════════════════════════════════════════════════════════════════
+
+  2.1 — CREAR PROYECTO
+  ─────────────────────
+  1. Ve a https://supabase.com/dashboard → inicia sesión con GitHub
+  2. Haz clic en "New Project"
+  3. Rellena:
+       - Name: worktrack
+       - Database Password: anótala en un lugar seguro
+       - Region: el más cercano a ti (West EU / Ireland recomendado)
+  4. Haz clic en "Create new project" y espera 1-2 minutos
+
+  2.2 — OBTENER CLAVES
+  ─────────────────────
+  En tu proyecto → Settings (engranaje) → API:
+
+    Project URL:   https://XXXXXXXX.supabase.co   → VITE_SUPABASE_URL
+    anon public:   eyJ...                          → VITE_SUPABASE_ANON_KEY
+    service_role:  eyJ...                          → (para las Edge Functions)
+
+  2.3 — CREAR .env.local
+  ───────────────────────
+  Crea el archivo c:\TimoAdmin\worktrack\.env.local (NO lo subas a git):
+
+    VITE_SUPABASE_URL=https://XXXXXXXX.supabase.co
+    VITE_SUPABASE_ANON_KEY=eyJ...
+    VITE_APP_URL=http://localhost:5173
+
+  2.4 — CONFIGURAR AUTENTICACIÓN
+  ───────────────────────────────
+  En Supabase → Authentication → URL Configuration:
+    - Site URL:      http://localhost:5173
+    - Redirect URLs: añade http://localhost:5173/**
+  Haz clic en "Save"
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 3: EJECUTAR LAS MIGRACIONES SQL
+════════════════════════════════════════════════════════════════════════════════
+
+  Las migraciones crean todas las tablas, funciones y políticas de seguridad.
+  Ejecútalas en orden en el SQL Editor de Supabase (una por una).
+
+  CÓMO ABRIR EL SQL EDITOR:
+  Supabase → panel izquierdo → icono "SQL Editor" → "+ New query"
+
+  EJECUTAR CADA ARCHIVO (en este orden exacto):
+  ───────────────────────────────────────────────
+  Para cada archivo:
+    1. Abre el archivo en VS Code o Bloc de Notas
+    2. Selecciona todo (Ctrl+A) y copia (Ctrl+C)
+    3. Pega en el SQL Editor (Ctrl+V)
+    4. Haz clic en "Run" (o Ctrl+Enter)
+    5. Espera "Success. No rows returned"
+
+  Archivos en orden:
+    c:\TimoAdmin\worktrack\supabase\migrations\001_initial_schema.sql
+    c:\TimoAdmin\worktrack\supabase\migrations\002_rls_policies.sql
+    c:\TimoAdmin\worktrack\supabase\migrations\003_auth_trigger.sql
+    c:\TimoAdmin\worktrack\supabase\migrations\004_rls_fix_supervisor.sql
+    c:\TimoAdmin\worktrack\supabase\migrations\005_step2_additions.sql
+    c:\TimoAdmin\worktrack\supabase\migrations\006_step3_4.sql
+    c:\TimoAdmin\worktrack\supabase\migrations\007_chat_realtime_reports.sql
+    c:\TimoAdmin\worktrack\supabase\migrations\008_push_tokens.sql
+    c:\TimoAdmin\worktrack\supabase\migrations\009_super_admin_billing.sql
+
+  VERIFICAR QUE FUNCIONÓ:
+  Ejecuta esta query en el SQL Editor:
+    SELECT table_name FROM information_schema.tables
+    WHERE table_schema = 'public' ORDER BY table_name;
+
+  Debes ver: canales_chat, control_intentos, correcciones_asistencia,
+  departamentos, empresas, eventos_suscripcion, miembros_canal, mensajes,
+  perfiles, registros_actividad, registros_asistencia, tokens_notificacion,
+  turnos, turnos_empleados, zonas_gps
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 4: EJECUTAR EL SEED (datos de prueba)
+════════════════════════════════════════════════════════════════════════════════
+
+  El seed crea una empresa demo con 4 usuarios de prueba listos para usar.
+  Ya confirmaste que funciona en el SQL Editor de Supabase Cloud.
+
+  CÓMO EJECUTARLO:
+  1. Abre c:\TimoAdmin\worktrack\supabase\seed.sql en VS Code
+  2. Selecciona todo (Ctrl+A) → copia (Ctrl+C)
+  3. En Supabase → SQL Editor → "+New query" → pega → Run
+
+  USUARIOS CREADOS:
+  ┌──────────────────────────────┬──────────────────────┬────────────────┐
+  │ Email                        │ Contraseña           │ Rol            │
+  ├──────────────────────────────┼──────────────────────┼────────────────┤
+  │ superadmin@worktrack.app     │ SuperAdmin1234!      │ Super Admin    │
+  │ admin@demo.com               │ Test1234!            │ Admin empresa  │
+  │ supervisor@demo.com          │ Test1234!            │ Supervisor     │
+  │ empleado@demo.com            │ Test1234!            │ Empleado       │
+  └──────────────────────────────┴──────────────────────┴────────────────┘
+
+  El empleado ya tiene turno asignado (Lun-Vie 09:00-18:00, tolerancia 15 min).
+  Todos están en "Empresa Demo S.A." con departamento "Tecnología".
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 5: DESPLEGAR LAS EDGE FUNCTIONS
+════════════════════════════════════════════════════════════════════════════════
+
+  Las Edge Functions son el backend del sistema. Sin ellas, el registro
+  de empresas y la invitación de empleados no funcionan.
+
+  5.1 — CONECTAR LA CLI AL PROYECTO
+  ──────────────────────────────────
+  En CMD desde c:\TimoAdmin\worktrack:
+
+    supabase login
+    (abre el navegador → autoriza con tu cuenta de Supabase)
+
+    supabase link --project-ref XXXXXXXX
+    (XXXXXXXX = los 8 caracteres del Project Reference, visibles en
+     Settings → General → "Reference ID")
+
+  5.2 — CONFIGURAR SECRETS DE LAS EDGE FUNCTIONS
+  ─────────────────────────────────────────────────
+  NOTA: NO configures SUPABASE_SERVICE_ROLE_KEY — Supabase la inyecta
+  automáticamente. Solo necesitas configurar SITE_URL.
+
+  OPCIÓN A — Desde el Dashboard (más fácil, recomendada):
+    1. Supabase → Edge Functions → Secrets
+    2. Name:  SITE_URL
+       Value: http://localhost:5173
+    3. Haz clic en "Save"
+
+  OPCIÓN B — Desde CMD:
+    supabase secrets set SITE_URL=http://localhost:5173
+
+  5.3 — DESPLEGAR LAS FUNCIONES
+  ──────────────────────────────
+  IMPORTANTE: debes estar en la carpeta del proyecto antes de desplegar.
+  En CMD:
+
+    cd c:\TimoAdmin\worktrack
+    supabase functions deploy register-company
+    supabase functions deploy invite-employee
+    supabase functions deploy check-in
+    supabase functions deploy check-out
+    supabase functions deploy send-alert
+
+  Verifica en el Dashboard: tu proyecto → Edge Functions
+  Deben aparecer las 5 funciones con estado "Active".
+
+  5.4 — HABILITAR REALTIME
+  ─────────────────────────
+  En Supabase Dashboard → Database → Replication:
+  Activa el toggle para estas tablas (si no están ya activas):
+    - registros_asistencia
+    - perfiles
+    - mensajes
+    - miembros_canal
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 6: INICIAR LA APP
+════════════════════════════════════════════════════════════════════════════════
+
+  En CMD (no PowerShell):
+    cd c:\TimoAdmin\worktrack
+    npm install      (solo la primera vez)
+    npm run dev
+
+  Abre el navegador en: http://localhost:5173
+
+  Si ves la pantalla de login → todo está bien configurado.
+  Si ves errores en la consola del navegador (F12):
+    - "Failed to fetch" → revisa que .env.local tiene la URL correcta
+    - "JWT expired" → el token de anon key puede estar mal copiado
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 7: PRUEBAS PASO A PASO
+════════════════════════════════════════════════════════════════════════════════
+
+  ── 7.1 SUPER ADMIN ───────────────────────────────────────────────────────
+
+  □ Login como super admin
+    Email: superadmin@worktrack.app | Contraseña: SuperAdmin1234!
+    ESPERADO: Redirige a /superadmin (no a /admin)
+    El sidebar muestra: Plataforma, Empresas, Usuarios
+    Badge amarillo "PLATAFORMA" debajo del nombre
+
+  □ Panel de Plataforma (/superadmin)
+    ESPERADO: KPIs globales (empresas, empleados, fichajes 30d)
+    Tabla con todas las empresas y selector de plan
+
+  □ Gestión de Empresas (/superadmin/companies)
+    1. Haz clic en "+ Nueva empresa"
+    2. Rellena: nombre de empresa, nombre del admin, email, contraseña
+    3. ESPERADO: La empresa aparece en la lista
+    4. La Edge Function register-company crea empresa + usuario en un solo paso
+
+  □ Gestión de Usuarios (/superadmin/users)
+    ESPERADO: Lista de todos los usuarios de todas las empresas
+    Puedes: activar/desactivar usuarios, conceder/revocar Super Admin
+    No puedes modificarte a ti mismo (protección visual)
+
+  ── 7.2 ADMIN DE EMPRESA ──────────────────────────────────────────────────
+
+  □ Login como admin
+    Email: admin@demo.com | Contraseña: Test1234!
+    ESPERADO: Redirige a /admin (panel del administrador)
+
+  □ Invitar un nuevo supervisor
+    1. Ve a "Empleados" en el sidebar
+    2. Haz clic en "+ Invitar empleado"
+    3. Rellena: email, nombre, Rol = "Supervisor", Departamento = "Ventas"
+    4. ESPERADO: Mensaje "Invitación enviada a ..."
+    5. El nuevo supervisor recibirá un email para configurar su contraseña
+    6. Revisa la bandeja de entrada del email que usaste como admin
+
+  □ Dashboard tiempo real
+    1. Abre otra pestaña del navegador (modo incógnito)
+    2. Login como empleado@demo.com
+    3. Ve a /employee → haz check-in
+    4. Vuelve a la pestaña del admin
+    ESPERADO: El dashboard se actualiza solo y aparece toast "Entrada registrada"
+
+  □ Reportes PDF
+    1. Ve a "Reportes" → selecciona el mes actual → "Generar reporte"
+    2. ESPERADO: Vista previa con los fichajes del mes
+    3. Haz clic en "Descargar PDF"
+    4. ESPERADO: Se descarga un PDF con cabecera, tabla y estadísticas
+
+  □ Zonas GPS
+    1. Ve a "Zonas GPS" → verifica que aparece "Oficina Central" del seed
+    2. Crea una zona nueva haciendo clic en el mapa
+    3. Ajusta el radio con el slider
+
+  ── 7.3 EMPLEADO (FICHAJE) ────────────────────────────────────────────────
+
+  IMPORTANTE: El fichaje requiere que las Edge Functions estén desplegadas.
+  Si no están desplegadas, verás error 404 al intentar fichar.
+
+  □ Check-in
+    1. Login como empleado@demo.com → redirige a /employee
+    2. El reloj muestra la hora actual actualizándose cada segundo
+    3. Acepta el permiso de geolocalización cuando el navegador lo pida
+    4. ESPERADO: "GPS activo · Precisión: X m" en verde
+    5. Haz clic en "Registrar entrada"
+    6. ESPERADO: Modal con hora del SERVIDOR (no del dispositivo),
+       si está dentro/fuera de la geofence y el fraud_score
+
+  □ Anti-fraude: doble check-in
+    Intenta registrar otra entrada sin haber hecho check-out
+    ESPERADO: Error "Ya tienes un fichaje de entrada abierto"
+
+  □ Check-out
+    Haz clic en "Registrar salida"
+    ESPERADO: Modal con horas trabajadas calculadas
+
+  □ Mi historial
+    Ve a "Mi historial"
+    ESPERADO: Solo tus propios fichajes (RLS funciona)
+
+  ── 7.4 SUPERVISOR ────────────────────────────────────────────────────────
+
+  □ Login como supervisor
+    Email: supervisor@demo.com | Contraseña: Test1234!
+    ESPERADO: Redirige a /supervisor
+    Sidebar muestra: Mi equipo, Asistencia, Alertas, Mensajes
+
+  □ Aislamiento de datos (prueba de seguridad RLS)
+    1. Ve a "Asistencia"
+    2. ESPERADO: Solo aparecen fichajes de empleados del dpto "Tecnología"
+    3. Los fichajes del admin NO deben aparecer
+
+  ── 7.5 SEGURIDAD RLS ─────────────────────────────────────────────────────
+
+  Abre la consola del navegador (F12) estando logueado como empleado@demo.com:
+
+    // Solo debe retornar los fichajes del empleado logueado:
+    const { data } = await supabase.from('registros_asistencia').select('*')
+    console.log(data)
+
+    // Debe fallar — registros_asistencia es inmutable (no permite UPDATE):
+    const { data: { user } } = await supabase.auth.getUser()
+    const { error } = await supabase
+      .from('registros_asistencia')
+      .update({ puntuacion_fraude: 0 })
+      .eq('empleado_id', user.id)
+    console.log(error)  // debe mostrar error de RLS (no autorizado)
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 8: DEPLOY A PRODUCCIÓN CON VERCEL
+════════════════════════════════════════════════════════════════════════════════
+
+  8.1 — SUBIR CÓDIGO A GITHUB
+  ────────────────────────────
+  1. Crea repositorio en https://github.com/new (privado recomendado)
+  2. En CMD desde c:\TimoAdmin:
+       cd worktrack
+       git init
+       git add .
+       git commit -m "WorkTrack v1.0 inicial"
+       git remote add origin https://github.com/TU_USUARIO/worktrack.git
+       git branch -M main
+       git push -u origin main
+
+  IMPORTANTE: Verifica que .gitignore incluye ".env.local" (ya está).
+
+  8.2 — DESPLEGAR EN VERCEL
+  ──────────────────────────
+  1. Ve a https://vercel.com → "Sign Up" con GitHub
+  2. "Add New..." → "Project" → importa el repo "worktrack"
+  3. Configuración:
+       Framework Preset: Vite
+       Root Directory:   worktrack
+  4. En "Environment Variables" añade:
+       VITE_SUPABASE_URL      = https://XXXXXXXX.supabase.co
+       VITE_SUPABASE_ANON_KEY = eyJ...
+       VITE_APP_URL           = https://TU-PROYECTO.vercel.app
+  5. Haz clic en "Deploy" (tarda 2-3 minutos)
+
+  8.3 — ACTUALIZAR SUPABASE PARA PRODUCCIÓN
+  ──────────────────────────────────────────
+  Una vez tengas la URL de Vercel:
+  1. Supabase → Authentication → URL Configuration:
+       Site URL: https://TU-PROYECTO.vercel.app
+       Redirect URLs: añade https://TU-PROYECTO.vercel.app/**
+  2. Actualiza el secret de la Edge Function:
+       supabase secrets set SITE_URL=https://TU-PROYECTO.vercel.app
+  3. Re-despliega las funciones para que usen la nueva URL:
+       supabase functions deploy invite-employee
+       supabase functions deploy register-company
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 9: CREAR EJECUTABLE .EXE PARA WINDOWS (Electron)
+════════════════════════════════════════════════════════════════════════════════
+
+  9.1 — INSTALAR ELECTRON
+  ────────────────────────
+  En CMD desde c:\TimoAdmin\worktrack:
+    npm install --save-dev electron electron-builder
+
+  9.2 — CREAR electron-main.js
+  ─────────────────────────────
+  Crea c:\TimoAdmin\worktrack\electron-main.js con este contenido:
+
+  ════════ INICIO DEL ARCHIVO ════════
+  const { app, BrowserWindow, shell } = require('electron')
+  const path = require('path')
+
+  function createWindow() {
+    const win = new BrowserWindow({
+      width: 1280, height: 800, minWidth: 900, minHeight: 600,
+      webPreferences: { nodeIntegration: false, contextIsolation: true },
+      title: 'WorkTrack',
+    })
+    win.loadFile(path.join(__dirname, 'dist/index.html'))
+    win.webContents.setWindowOpenHandler(({ url }) => {
+      shell.openExternal(url)
+      return { action: 'deny' }
+    })
+  }
+  app.whenReady().then(createWindow)
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+  ════════ FIN DEL ARCHIVO ════════
+
+  9.3 — MODIFICAR package.json
+  ─────────────────────────────
+  Añade al package.json (al mismo nivel que "name"):
+    "main": "electron-main.js",
+
+  Añade en "scripts":
+    "electron": "npm run build && electron .",
+    "electron:build": "npm run build && electron-builder --win --x64",
+
+  Añade al final del package.json (antes del último }):
+    ,"build": {
+      "appId": "com.worktrack.app",
+      "productName": "WorkTrack",
+      "directories": { "output": "dist-electron" },
+      "win": { "target": "nsis" },
+      "files": ["dist/**/*", "electron-main.js", "package.json"]
+    }
+
+  9.4 — COMPILAR EL INSTALADOR
+  ─────────────────────────────
+  Asegúrate de que .env.local apunta a Supabase Cloud (no localhost).
+
+    npm run electron:build
+
+  El instalador aparece en: c:\TimoAdmin\worktrack\dist-electron\WorkTrack Setup X.X.X.exe
+
+  Para probar sin instalar:
+    npm run electron
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 10: SOLUCIÓN DE PROBLEMAS
+════════════════════════════════════════════════════════════════════════════════
+
+  ❌ "npm.ps1 no se puede cargar" en PowerShell
+     → Usa CMD en lugar de PowerShell
+
+  ❌ Error al registrar empresa (/register)
+     → La Edge Function register-company no está desplegada
+     → Ejecuta: supabase functions deploy register-company
+
+  ❌ Error al invitar empleado
+     → La Edge Function invite-employee no está desplegada
+     → Verifica que SITE_URL está configurado en los secrets
+
+  ❌ Error 401 al hacer check-in
+     → check-in o check-out no están desplegados
+     → Ejecuta: supabase functions deploy check-in check-out
+
+  ❌ El Realtime no funciona (dashboard no se actualiza)
+     → Activa el toggle de las tablas en Database → Replication
+
+  ❌ El mapa GPS no carga
+     → Requiere conexión a Internet (carga tiles de OpenStreetMap)
+
+  ❌ supabase: comando no encontrado
+     → La CLI no está en el PATH. Verifica con: where supabase
+     → Si no aparece, añade C:\supabase-cli al PATH manualmente en
+       Sistema → Variables de entorno → PATH → Editar → Nueva
+
+════════════════════════════════════════════════════════════════════════════════
+  SECCIÓN 11: REFERENCIA RÁPIDA
+════════════════════════════════════════════════════════════════════════════════
+
+  DESARROLLO:
+    cd c:\TimoAdmin\worktrack
+    npm run dev                           → App en http://localhost:5173
+    npx tsc --noEmit                      → Verificar TypeScript
+
+  EDGE FUNCTIONS:
+    supabase login                        → Autenticar CLI
+    supabase link --project-ref XXXXX     → Conectar al proyecto
+    supabase functions deploy NOMBRE      → Desplegar una función
+    supabase secrets set KEY=valor        → Configurar variable de entorno
+
+  ELECTRON:
+    npm run electron                      → Probar en ventana desktop
+    npm run electron:build                → Crear instalador .exe
+
+  GIT + VERCEL:
+    git add . && git commit -m "cambio"   → Guardar cambios
+    git push origin main                  → Deploy automático en Vercel
+
+════════════════════════════════════════════════════════════════════════════════
+  ESTADO DE IMPLEMENTACIÓN
+════════════════════════════════════════════════════════════════════════════════
+
+  ✅ 9 migraciones SQL con comentarios técnicos completos
+  ✅ Super admin con panel propio (/superadmin)
+  ✅ Crear empresas desde el panel del super admin
+  ✅ Gestionar usuarios desde el panel del super admin
+  ✅ Admin invita empleados/supervisores por email desde la app
+  ✅ Anti-fraude: GPS, biometría, rate limiting, fraud_score
+  ✅ Dashboard tiempo real (Supabase Realtime)
+  ✅ Chat interno con Realtime
+  ✅ Reportes PDF descargables
+  ✅ Push notifications (FCM v1)
+  ✅ Multi-tenant con RLS completo
+  ✅ Panel de suscripciones
+
+  PENDIENTE PARA PRODUCCIÓN REAL:
+  ⚠ Integrar Stripe para cobro de suscripciones
+  ⚠ Configurar Firebase + google-services.json para push en mobile
+  ⚠ Configurar SMTP real en Supabase Auth para emails de invitación
+  ⚠ Configurar dominio propio en Vercel
+
+================================================================================
+  WorkTrack | React 18 + TypeScript + Supabase + Capacitor 6
+================================================================================
